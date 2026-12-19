@@ -135,7 +135,7 @@
       <div class="min-w-0">
         <div class="flex items-center gap-2">
           <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-gold-100 truncate">Udhaar Box</h1>
-          <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-gold-200/20 text-gold-200 border gold-border">v2.2</span>
+          <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-gold-200/20 text-gold-200 border gold-border">v3.0</span>
           <span class="hidden sm:inline-block text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-md bg-gold-200/10 text-gold-200 border gold-border">LOS Bulk Engine</span>
         </div>
         <p class="text-[11px] text-gold-muted truncate">Bulk Disbursement Generator</p>
@@ -192,6 +192,11 @@
             <p id="statement-status" class="text-xs font-semibold text-gold-100 truncate">Drop or tap Statement .csv</p>
             <p class="text-[11px] text-gold-muted truncate">Auto-skips header &amp; parses NEFT / YESB</p>
           </div>
+        </div>
+        <!-- Parsed Status Pill -->
+        <div id="statement-pill" class="hidden rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1.5 text-[11px] font-mono font-semibold text-emerald-300 flex items-center justify-between gap-2">
+          <span id="statement-pill-text">—</span>
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
         </div>
         <!-- Diagnostic Panel (Only shown if 0 valid debit rows are found) -->
         <div id="statement-diag" class="hidden rounded-xl bg-rose-500/10 border border-rose-500/35 p-2.5 text-[11px] text-rose-200 space-y-1 font-mono break-all"></div>
@@ -423,17 +428,18 @@
     }
 
     function cleanNum(v) {
-      if (typeof v === 'number') return v;
-      const n = parseFloat(
-        String(v || '')
-          .replace(/INR/gi, '')
-          .replace(/Rs\.?/gi, '')
-          .replace(/₹/g, '')
-          .replace(/["',]/g, '')
-          .replace(/\s+/g, '')
-          .trim()
-      );
-      return isNaN(n) ? 0 : n;
+      if (typeof v === 'number') return isNaN(v) ? 0 : Math.abs(v);
+      let s = String(v || '')
+        .replace(/INR/gi, '')
+        .replace(/Rs\.?/gi, '')
+        .replace(/₹/g, '')
+        .replace(/["',]/g, '')
+        .replace(/\s+/g, '')
+        .trim();
+      if (!s) return 0;
+      s = s.replace(/(DR|CR)$/i, '').replace(/-$/, '');
+      const n = parseFloat(s);
+      return isNaN(n) ? 0 : Math.abs(n);
     }
 
     function parseDateISO(v) {
@@ -486,15 +492,22 @@
 
     function readFileAsText(file) {
       return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(new Error('Failed to read file as text.'));
-        reader.readAsText(file);
+        try {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = async () => {
+            try { resolve(await file.text()); }
+            catch (e) { reject(e); }
+          };
+          reader.readAsText(file, 'UTF-8');
+        } catch (err) {
+          file.text().then(resolve).catch(reject);
+        }
       });
     }
 
     function detectDelimiter(text) {
-      const lines = text.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 25);
+      const lines = text.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 10);
       const candidates = [',', ';', '\t'];
       let best = ',';
       let bestScore = -1;
@@ -502,7 +515,7 @@
         let score = 0;
         for (const line of lines) {
           const count = line.split(delim).length - 1;
-          if (count >= 2) score += count;
+          if (count > 0) score += count;
         }
         if (score > bestScore) {
           bestScore = score;
@@ -695,8 +708,11 @@
 
     async function handleStatementFile(file) {
       const diagEl = document.getElementById('statement-diag');
+      const pillEl = document.getElementById('statement-pill');
+      const pillText = document.getElementById('statement-pill-text');
       diagEl.classList.add('hidden');
       diagEl.innerHTML = '';
+      pillEl.classList.add('hidden');
 
       const ext = (file.name.split('.').pop() || '').toLowerCase();
       let raw = [];
@@ -718,9 +734,11 @@
       let dateIdx = 0;
       let descIdx = 2;
       let withdrawIdx = 4;
+      const todayFallback = getTodayIST();
 
       for (let i = 0; i < raw.length; i++) {
         const row = raw[i].map(c => String(c || '').replace(/[\uFEFF\u0000]/g, '').trim());
+        if (!row.some(Boolean)) continue;
         const joined = row.join(' ').toLowerCase();
 
         // Capture opening/closing balance if present in top bank metadata block
@@ -735,20 +753,28 @@
           }
         }
 
-        // Dynamically locate header row (do NOT assume row 0 is the header)
+        // Dynamically locate header row containing Yes Bank / bank statement keywords
         const lowerCols = row.map(c => c.toLowerCase());
-        const foundDate = lowerCols.findIndex(c =>
-          c.includes('transaction date') || c.includes('txn date') || c.includes('tran date') || c.includes('value date') || c === 'date'
-        );
-        const foundDesc = lowerCols.findIndex(c =>
-          c.includes('description') || c.includes('narration') || c.includes('particulars') || c.includes('remarks')
-        );
-        const foundWithdraw = lowerCols.findIndex(c =>
-          c.includes('withdrawals') || c.includes('withdrawal') || c.includes('debit') || c.includes('dr amount') || c === 'amount'
+        const isHeaderRow = headerIdx === -1 && (
+          joined.includes('transaction') ||
+          joined.includes('description') ||
+          joined.includes('narration') ||
+          joined.includes('withdraw') ||
+          joined.includes('debit') ||
+          (joined.includes('amount') && joined.includes('balance'))
         );
 
-        if (headerIdx === -1 && (foundDesc !== -1 || foundWithdraw !== -1 || foundDate !== -1) &&
-            ((foundDesc !== -1 && (foundWithdraw !== -1 || foundDate !== -1)) || (foundWithdraw !== -1 && foundDate !== -1))) {
+        if (isHeaderRow) {
+          const foundDate = lowerCols.findIndex(c =>
+            c.includes('transaction') || c.includes('txn') || c.includes('tran date') || c.includes('value date') || c === 'date' || c.includes('date')
+          );
+          const foundDesc = lowerCols.findIndex(c =>
+            c.includes('description') || c.includes('narration') || c.includes('particulars') || c.includes('remarks')
+          );
+          const foundWithdraw = lowerCols.findIndex(c =>
+            c.includes('withdraw') || c.includes('debit') || c.includes('dr amount') || c === 'amount'
+          );
+
           headerIdx = i;
           headerCols = row.filter(Boolean);
           dateIdx = foundDate !== -1 ? foundDate : 0;
@@ -757,19 +783,38 @@
           continue;
         }
 
-        const iso = parseDateISO(row[dateIdx]);
-        if (iso && row.length >= 3) {
-          const desc = String(row[descIdx] || '').trim();
-          const amount = cleanNum(row[withdrawIdx]);
-          if (amount > 0) {
-            parsed.push({
-              stmtOrder: parsed.length + 1,
-              txDate: iso,
-              description: desc,
-              amount,
-              ...parseBankDescription(desc)
-            });
+        // Skip rows containing only metadata labels before data starts if they have no bank keywords and no amount
+        const desc = String(row[descIdx] || '').trim();
+        const isPaymentDesc = /NEFT\s*O\/W|BULKPAYMENT|YESMS/i.test(desc);
+        let amount = cleanNum(row[withdrawIdx]);
+
+        // If the row clearly looks like a payment description, also scan other numeric cols if withdrawIdx is empty
+        if (amount <= 0 && isPaymentDesc) {
+          for (let c = 0; c < row.length; c++) {
+            if (c === dateIdx || c === descIdx) continue;
+            const candidate = cleanNum(row[c]);
+            if (candidate > 0 && candidate < 1e10 && !/^1\.\d+e\+/i.test(row[c])) {
+              amount = candidate;
+              break;
+            }
           }
+        }
+
+        if (isPaymentDesc || amount > 0) {
+          // Never drop a valid row because of strict date parsing — fallback to today IST
+          const iso = parseDateISO(row[dateIdx]) || todayFallback;
+          // Exclude pure balance/header summary rows that have no payment keywords and no valid date
+          const hasValidDate = Boolean(parseDateISO(row[dateIdx]));
+          if (!isPaymentDesc && !hasValidDate) continue;
+          if (!isPaymentDesc && amount <= 0) continue;
+
+          parsed.push({
+            stmtOrder: parsed.length + 1,
+            txDate: iso,
+            description: desc,
+            amount,
+            ...parseBankDescription(desc)
+          });
         }
       }
 
@@ -787,9 +832,13 @@
       }
 
       statementRows = parsed;
-      document.getElementById('statement-status').textContent = `✓ ${file.name} (${statementRows.length} debits)`;
+      const sumAmt = statementRows.reduce((s, r) => s + r.amount, 0);
+      document.getElementById('statement-status').textContent = `✓ ${file.name}`;
+      pillText.textContent = `${statementRows.length} rows · ${formatINR(sumAmt)}`;
+      pillEl.classList.remove('hidden');
       document.getElementById('btn-reset').classList.remove('hidden');
-      showToast(`Parsed ${statementRows.length} bank debits.`, 'success');
+      console.log(`[Udhaar Box v3.0] Parsed ${statementRows.length} debit rows, total = ${sumAmt}`);
+      showToast(`Parsed ${statementRows.length} rows (${formatINR(sumAmt)})`, 'success');
     }
 
     // =========================================================================
@@ -1294,6 +1343,7 @@
         document.getElementById('input-statement').value = '';
         document.getElementById('input-filename').value = '';
         document.getElementById('batch-pill').textContent = 'Batch: —';
+        document.getElementById('statement-pill').classList.add('hidden');
         document.getElementById('statement-diag').classList.add('hidden');
         document.getElementById('btn-reset').classList.add('hidden');
         updateKPIs();
