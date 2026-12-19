@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Udhaar Box — Bulk Disbursement Sheet Generator</title>
+  <!-- Crisp Udhaar Box Favicon (Inline SVG Data URI) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='26' fill='%23000000'/%3E%3Cg fill='none' stroke='%23FFFFFF' stroke-width='4.5' stroke-linecap='round'%3E%3Cline x1='64' y1='14' x2='64' y2='24'/%3E%3Cline x1='45' y1='19' x2='50' y2='27'/%3E%3Cline x1='83' y1='19' x2='78' y2='27'/%3E%3C/g%3E%3Cpath d='M36 28 L38.5 34.5 L45 37 L38.5 39.5 L36 46 L33.5 39.5 L27 37 L33.5 34.5 Z' fill='%23FFFFFF'/%3E%3Cpath d='M92 28 L94.5 34.5 L101 37 L94.5 39.5 L92 46 L89.5 39.5 L83 37 L89.5 34.5 Z' fill='%23FFFFFF'/%3E%3Cpath d='M52 33 H77 M52 43 H77 M58 33 C66 33 70 37 70 43 C70 50 64 54 55 54 L69 68' fill='none' stroke='%23FFFFFF' stroke-width='6.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpolygon points='24,52 46,43 60,55 34,63' fill='%23FFFFFF'/%3E%3Cpolygon points='104,52 82,43 68,55 94,63' fill='%23FFFFFF'/%3E%3Cpath d='M26 63 L62 76 L62 114 L28 100 C26 99 26 97 26 95 Z' fill='%23FFFFFF'/%3E%3Cpath d='M102 63 L66 76 L66 114 L100 100 C102 99 102 97 102 95 Z' fill='%23FFFFFF'/%3E%3Ctext x='44' y='98' font-family='Inter,Arial,sans-serif' font-weight='900' font-size='26' fill='%23000000' text-anchor='middle'%3EU%3C/text%3E%3Ctext x='84' y='98' font-family='Inter,Arial,sans-serif' font-weight='900' font-size='26' fill='%23000000' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E" />
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS (XLSX) CDN for client-side Excel read/write -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: {
+              900: '#09090b',
+              800: '#18181b',
+              accent: '#4f46e5',
+              accentHover: '#4338ca'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .drop-zone-active { border-color: #4f46e5 !important; background-color: #eef2ff !important; }
+    .custom-scrollbar::-webkit-scrollbar { height: 6px; width: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 999px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .animate-fade-in { animation: fadeIn 0.25s ease-out forwards; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container (replaces alert/confirm) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <!-- Udhaar Box Inline SVG Logo -->
+        <div class="w-11 h-11 rounded-xl bg-black flex items-center justify-center shadow-md shrink-0">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" class="w-9 h-9" aria-label="Udhaar Box Logo">
+            <g fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round">
+              <line x1="64" y1="12" x2="64" y2="23"/>
+              <line x1="44" y1="17" x2="50" y2="26"/>
+              <line x1="84" y1="17" x2="78" y2="26"/>
+            </g>
+            <path d="M35 27 L37.5 33.5 L44 36 L37.5 38.5 L35 45 L32.5 38.5 L26 36 L32.5 33.5 Z" fill="#FFFFFF"/>
+            <path d="M93 27 L95.5 33.5 L102 36 L95.5 38.5 L93 45 L90.5 38.5 L84 36 L90.5 33.5 Z" fill="#FFFFFF"/>
+            <path d="M51 32 H78 M51 42 H78 M57 32 C66 32 70 36 70 43 C70 50 64 54 54 54 L69 69" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+            <polygon points="22,52 46,43 60,55 32,64" fill="#FFFFFF"/>
+            <polygon points="106,52 82,43 68,55 96,64" fill="#FFFFFF"/>
+            <path d="M24 64 L62 77 L62 115 L26 101 C24 100 24 98 24 96 Z" fill="#FFFFFF"/>
+            <path d="M104 64 L66 77 L66 115 L102 101 C104 100 104 98 104 96 Z" fill="#FFFFFF"/>
+            <text x="43" y="99" font-family="Inter, Arial, sans-serif" font-weight="900" font-size="27" fill="#000000" text-anchor="middle">U</text>
+            <text x="85" y="99" font-family="Inter, Arial, sans-serif" font-weight="900" font-size="27" fill="#000000" text-anchor="middle">B</text>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 leading-tight">Udhaar Box</h1>
+          <p class="text-xs font-medium text-slate-500">Bulk Disbursement Sheet Generator</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+          100% Private · Runs Offline
+        </span>
+        <button id="btn-toggle-guide" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          Guide
+        </button>
+        <button id="btn-load-demo" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          Load Sample Demo
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
+
+    <!-- Collapsible Step-by-Step Instructions Panel -->
+    <section id="guide-panel" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 animate-fade-in">
+      <div class="flex items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">How This Reconciliation Tool Works</h2>
+          <p class="text-xs text-slate-500 mt-0.5">No files are ever uploaded to any server. All Excel &amp; CSV processing runs locally inside your browser.</p>
+        </div>
+        <button id="btn-close-guide" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition" aria-label="Close guide">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-100">
+          <div class="font-bold text-slate-900 mb-1">1. Upload Two Files</div>
+          <p class="text-slate-600 leading-relaxed">Upload your <strong>Upload Sheet (.xlsx/.xls)</strong> with <code>Sr No, Name, Acc No, Amount, IFSC, Phone No, Remarks</code> and the <strong>Yes Bank Statement (.csv)</strong>.</p>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-100">
+          <div class="font-bold text-slate-900 mb-1">2. Pick Disbursed Time (IST)</div>
+          <p class="text-slate-600 leading-relaxed">Date defaults to <strong>today in IST</strong>. The filename auto-parses from patterns like <code>UB26121916002100.xlsx</code> to <code>19-12-2026 4 00 pm to 9 00 pm</code>.</p>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-100">
+          <div class="font-bold text-slate-900 mb-1">3. 7-Check Verification</div>
+          <p class="text-slate-600 leading-relaxed">Matches Batch No, Sequence/Sr No, Name, IFSC, Amount, independent 6-letter key, uniqueness, and history. <strong>Nothing is auto-decided</strong>—flagged rows await your decision.</p>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-100">
+          <div class="font-bold text-slate-900 mb-1">4. Download LOS Excel</div>
+          <p class="text-slate-600 leading-relaxed">Exports <code>Bulk Disbursal</code> sheet with <code>Loan Id</code>, <code>UTR</code>, and <code>Disbursed Date</code> locked as strict Excel <strong>Text (@)</strong> so 18-digit YESB refs never corrupt.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 1 & STEP 2 Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- Step 1: Upload Files -->
+      <section class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold tracking-wide">STEP 1</span>
+            <h2 class="text-base font-bold text-slate-900">Upload Source Files</h2>
+          </div>
+          <button id="btn-clear-files" type="button" class="text-xs font-semibold text-slate-500 hover:text-rose-600 transition hidden">Reset Files</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Upload Sheet Dropzone -->
+          <div id="drop-upload" class="relative border-2 border-dashed border-slate-300 rounded-xl p-4 sm:p-5 text-center hover:border-indigo-400 hover:bg-indigo-50/40 transition cursor-pointer flex flex-col items-center justify-center min-h-[155px]">
+            <input id="input-upload" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+            <div class="w-10 h-10 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center mb-2.5">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            </div>
+            <p class="text-sm font-bold text-slate-800">Upload Sheet</p>
+            <p class="text-xs text-slate-500 mt-1">UB26MMDDHHMM....xlsx</p>
+            <p id="upload-status" class="text-xs font-semibold text-indigo-600 mt-2 break-all">Tap or drop file here</p>
+          </div>
+
+          <!-- Yes Bank CSV Dropzone -->
+          <div id="drop-statement" class="relative border-2 border-dashed border-slate-300 rounded-xl p-4 sm:p-5 text-center hover:border-indigo-400 hover:bg-indigo-50/40 transition cursor-pointer flex flex-col items-center justify-center min-h-[155px]">
+            <input id="input-statement" type="file" accept=".csv,.txt" class="hidden" />
+            <div class="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mb-2.5">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+            </div>
+            <p class="text-sm font-bold text-slate-800">Yes Bank Statement</p>
+            <p class="text-xs text-slate-500 mt-1">Statement .csv file</p>
+            <p id="statement-status" class="text-xs font-semibold text-emerald-600 mt-2 break-all">Tap or drop file here</p>
+          </div>
+        </div>
+
+        <!-- Optional Browser History Bar -->
+        <div class="bg-slate-50 rounded-xl border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 text-slate-700">
+            <svg class="w-4 h-4 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <span>Local History: <strong id="history-count">0</strong> paid loans saved</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="cursor-pointer font-semibold text-indigo-600 hover:text-indigo-800">
+              Import JSON/CSV
+              <input id="input-history" type="file" accept=".json,.csv" class="hidden" />
+            </label>
+            <span class="text-slate-300">|</span>
+            <button id="btn-export-history" type="button" class="font-semibold text-slate-600 hover:text-slate-900">Export</button>
+            <span class="text-slate-300">|</span>
+            <button id="btn-clear-history" type="button" class="font-semibold text-rose-600 hover:text-rose-800">Clear</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 2: Set Disbursed Date & Time (IST) -->
+      <section class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold tracking-wide">STEP 2</span>
+          <h2 class="text-base font-bold text-slate-900">Disbursed Date &amp; Time (IST)</h2>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="input-disb-date" class="block text-xs font-semibold text-slate-700 mb-1">Disbursed Date (Today IST)</label>
+            <input id="input-disb-date" type="date" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+          </div>
+          <div>
+            <label for="input-disb-time" class="block text-xs font-semibold text-slate-700 mb-1">Exact Time (12-hr friendly)</label>
+            <input id="input-disb-time" type="time" step="1" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+          </div>
+        </div>
+
+        <div>
+          <label for="input-filename" class="block text-xs font-semibold text-slate-700 mb-1">Output Filename (Editable)</label>
+          <input id="input-filename" type="text" placeholder="Bulk Disbursement DD-MM-YYYY 4 00 pm to 9 00 pm.xlsx" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+        </div>
+
+        <div class="bg-slate-900 text-white rounded-xl p-3.5 space-y-1.5 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-slate-400">Live Timestamp:</span>
+            <code id="preview-timestamp" class="font-mono font-bold text-emerald-400">—</code>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-slate-400">Save Sheet As:</span>
+            <code id="preview-filename" class="font-mono font-semibold text-indigo-300 truncate max-w-[230px]">—</code>
+          </div>
+        </div>
+
+        <button id="btn-run" type="button" class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          Run 7-Check Reconciliation
+        </button>
+      </section>
+    </div>
+
+    <!-- STEP 3 & 4: Results Section (Shown after reconciliation) -->
+    <section id="results-section" class="hidden space-y-5 animate-fade-in">
+
+      <!-- KPI Summary Cards -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500">Matched (Sure)</p>
+          <p id="kpi-sure" class="text-2xl font-extrabold text-emerald-600 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500">Needs Review</p>
+          <p id="kpi-review" class="text-2xl font-extrabold text-amber-600 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500">Not in Statement</p>
+          <p id="kpi-unpaid" class="text-2xl font-extrabold text-slate-700 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500">Total Amount (₹)</p>
+          <p id="kpi-amount" class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">₹0</p>
+        </div>
+        <div class="col-span-2 sm:col-span-1 bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500">Variance (₹)</p>
+          <p id="kpi-variance" class="text-xl sm:text-2xl font-extrabold text-emerald-600 mt-1">₹0</p>
+        </div>
+      </div>
+
+      <!-- Batch Integrity Banner -->
+      <div id="integrity-banner" class="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl px-4 py-3 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-2">
+        <div id="integrity-text" class="font-medium"></div>
+        <span id="batch-badge" class="font-mono text-xs font-bold bg-white/80 px-2.5 py-1 rounded-lg border border-emerald-200"></span>
+      </div>
+
+      <!-- Action Bar & Tabs -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div class="flex items-center gap-2.5">
+            <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold tracking-wide">STEP 4</span>
+            <h2 class="text-base font-bold text-slate-900">Preview &amp; Download</h2>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-600 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 cursor-pointer">
+              <input id="chk-save-history" type="checkbox" checked class="rounded text-indigo-600 focus:ring-indigo-500" />
+              Save Paid to History
+            </label>
+
+            <!-- Primary Prominent Download Button -->
+            <button id="btn-download-bulk" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-black hover:bg-slate-800 text-white text-sm font-bold shadow-sm transition active:scale-[0.99]">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              Download Bulk Disbursement Sheet (.xlsx)
+            </button>
+
+            <!-- More Exports Dropdown -->
+            <div class="relative">
+              <button id="btn-more-exports" type="button" class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                More Exports
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+              </button>
+              <div id="more-exports-menu" class="hidden absolute right-0 mt-2 w-52 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-20 text-xs">
+                <button id="btn-download-mapping" type="button" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 font-semibold text-slate-700 flex items-center gap-2">
+                  <span>UTR Mapping (.xlsx)</span>
+                </button>
+                <button id="btn-download-json" type="button" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 font-semibold text-slate-700 flex items-center gap-2">
+                  <span>loanIds JSON (.json)</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabs & Search Bar -->
+        <div class="px-4 sm:px-5 pt-3 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-slate-50/60">
+          <div class="flex items-center gap-1 overflow-x-auto custom-scrollbar">
+            <button data-tab="bulk" class="tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-indigo-600 text-indigo-600 whitespace-nowrap">
+              Bulk Disbursal Preview (<span id="tab-count-bulk">0</span>)
+            </button>
+            <button data-tab="audit" class="tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+              Review &amp; Audit (<span id="tab-count-audit">0</span>)
+            </button>
+            <button data-tab="unpaid" class="tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+              Not in Statement (<span id="tab-count-unpaid">0</span>)
+            </button>
+          </div>
+          <div class="pb-2 sm:pb-0 sm:mb-2 w-full sm:w-64">
+            <input id="search-input" type="text" placeholder="Search Loan ID, UTR, Name..." class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+
+        <!-- Table Container -->
+        <div class="overflow-x-auto custom-scrollbar max-h-[500px]">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead id="table-head" class="bg-slate-50 text-slate-600 font-bold sticky top-0 border-b border-slate-200 z-10"></thead>
+            <tbody id="table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+          <div id="table-empty" class="hidden py-12 text-center text-sm text-slate-400 font-medium">No rows match this view.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="py-5 text-center text-xs text-slate-400 border-t border-slate-200 bg-white mt-8">
+    Udhaar Box — Bulk Disbursement Sheet Generator · Open-source, client-side &amp; WhatsApp-shareable single HTML file.
+  </footer>
+
+  <script>
+    // ============================================================
+    // STATE & CONSTANTS
+    // ============================================================
+    const HISTORY_KEY = 'udhaar_box_disb_history_v1';
+    let uploadRows = [];
+    let uploadFileName = '';
+    let statementRows = [];
+    let statementMeta = { opening: null, closing: null };
+    let reconciled = [];       // All bank rows after reconciliation
+    let notInStatement = [];   // Upload sheet rows missing from statement
+    let activeTab = 'bulk';
+    let batchNumberSummary = '—';
+    let bankTotal = 0;
+    let sheetTotal = 0;
+
+    // ============================================================
+    // UTILITIES: IST Date, Filename Parsing, Toasts, Formatting
+    // ============================================================
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const styles = {
+        success: 'bg-emerald-900 text-white border-emerald-700',
+        error: 'bg-rose-900 text-white border-rose-700',
+        warning: 'bg-amber-900 text-white border-amber-700',
+        info: 'bg-slate-900 text-white border-slate-700'
+      };
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold animate-fade-in ${styles[type] || styles.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => { el.remove(); }, 3800);
+    }
+
+    function getTodayIST() {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).formatToParts(new Date());
+      const y = parts.find(p => p.type === 'year').value;
+      const m = parts.find(p => p.type === 'month').value;
+      const d = parts.find(p => p.type === 'day').value;
+      return `${y}-${m}-${d}`;
+    }
+
+    function getNowTimeIST() {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).formatToParts(new Date());
+      const h = parts.find(p => p.type === 'hour').value;
+      const m = parts.find(p => p.type === 'minute').value;
+      return `${h}:${m}:00`;
+    }
+
+    function formatClock12(hhmm) {
+      let h = parseInt(hhmm.slice(0, 2), 10);
+      const m = hhmm.slice(2, 4);
+      const ampm = h >= 12 ? 'pm' : 'am';
+      h = h % 12;
+      if (h === 0) h = 12;
+      return `${h} ${m} ${ampm}`;
+    }
+
+    // Parse UB26MMDDHHMMHHMM.xlsx -> Bulk Disbursement DD-MM-YYYY 4 00 pm to 9 00 pm.xlsx
+    function deriveOutputFilename(name) {
+      const m = (name || '').match(/UB(\d{2})(\d{2})(\d{2})(\d{4})(\d{4})/i);
+      if (m) {
+        const [, yy, mm, dd, fromT, toT] = m;
+        return `Bulk Disbursement ${dd}-${mm}-20${yy} ${formatClock12(fromT)} to ${formatClock12(toT)}.xlsx`;
+      }
+      const d = document.getElementById('input-disb-date').value || getTodayIST();
+      const [yyyy, mm, dd] = d.split('-');
+      return `Bulk Disbursement ${dd}-${mm}-${yyyy}.xlsx`;
+    }
+
+    function getCurrentTimestamp() {
+      const d = document.getElementById('input-disb-date').value || getTodayIST();
+      let t = document.getElementById('input-disb-time').value || '21:00:00';
+      if (t.length === 5) t += ':00';
+      return `${d}T${t}`;
+    }
+
+    function updateLivePreviews() {
+      document.getElementById('preview-timestamp').textContent = getCurrentTimestamp();
+      const fn = document.getElementById('input-filename').value.trim() || deriveOutputFilename(uploadFileName);
+      document.getElementById('preview-filename').textContent = fn;
+    }
+
+    function formatINR(num) {
+      const n = Number(num) || 0;
+      return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: n % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 });
+    }
+
+    function normStr(s) {
+      return String(s || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    }
+
+    function cleanNum(val) {
+      if (typeof val === 'number') return val;
+      const s = String(val || '').replace(/,/g, '').replace(/₹/g, '').trim();
+      const n = parseFloat(s);
+      return isNaN(n) ? 0 : n;
+    }
+
+    function parseDateToISO(val) {
+      const s = String(val || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+      const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (m) {
+        const [, p1, p2, y] = m;
+        // Support MM/DD/YYYY as specified
+        const mm = p1.padStart(2, '0');
+        const dd = p2.padStart(2, '0');
+        return `${y}-${mm}-${dd}`;
+      }
+      return null;
+    }
+
+    // ============================================================
+    // LOCAL HISTORY STORAGE
+    // ============================================================
+    function loadHistory() {
+      try {
+        return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+      } catch {
+        return [];
+      }
+    }
+
+    function saveHistory(arr) {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(arr));
+      document.getElementById('history-count').textContent = arr.length;
+    }
+
+    function appendSureLoansToHistory() {
+      if (!document.getElementById('chk-save-history').checked) return;
+      const hist = loadHistory();
+      const existingKeys = new Set(hist.map(h => `${h.loanId}|${h.utr}`));
+      const ts = getCurrentTimestamp();
+      let added = 0;
+      reconciled.filter(r => r.status === 'Sure').forEach(r => {
+        const key = `${r.loanId}|${r.utr}`;
+        if (!existingKeys.has(key)) {
+          hist.push({
+            loanId: r.loanId,
+            accNo: r.accNo,
+            phone: r.phone,
+            ifsc: r.ifsc,
+            name: r.name,
+            amount: r.amount,
+            date: ts,
+            utr: r.utr
+          });
+          existingKeys.add(key);
+          added++;
+        }
+      });
+      if (added > 0) saveHistory(hist);
+    }
+
+    // ============================================================
+    // FILE PARSERS
+    // ============================================================
+    function parseUploadSheetWorkbook(arrayBuffer, fileName) {
+      const wb = XLSX.read(arrayBuffer, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+      if (!rows.length) throw new Error('Upload sheet is empty.');
+
+      const findKey = (obj, candidates) => {
+        const keys = Object.keys(obj);
+        for (const c of candidates) {
+          const hit = keys.find(k => k.trim().toLowerCase() === c.toLowerCase());
+          if (hit) return hit;
+        }
+        for (const c of candidates) {
+          const hit = keys.find(k => k.toLowerCase().includes(c.toLowerCase()));
+          if (hit) return hit;
+        }
+        return null;
+      };
+
+      const sample = rows[0];
+      const kSr = findKey(sample, ['sr no', 'sr. no', 'sno', 's.no', 'serial']);
+      const kName = findKey(sample, ['name', 'beneficiary', 'customer']);
+      const kAcc = findKey(sample, ['acc no', 'account', 'acc']);
+      const kAmt = findKey(sample, ['amount', 'amt']);
+      const kIfsc = findKey(sample, ['ifsc']);
+      const kPhone = findKey(sample, ['phone', 'mobile', 'contact']);
+      const kRemarks = findKey(sample, ['remarks', 'loan id', 'loanid', 'ubli']);
+
+      if (!kIfsc || !kAmt || !kRemarks) {
+        throw new Error('Upload sheet missing required columns (IFSC, Amount, Remarks/Loan ID).');
+      }
+
+      uploadFileName = fileName;
+      uploadRows = rows.map((r, idx) => ({
+        rowIndex: idx + 1,
+        srNo: kSr ? parseInt(String(r[kSr]).trim(), 10) || (idx + 1) : (idx + 1),
+        name: String(kName ? r[kName] : '').trim(),
+        accNo: String(kAcc ? r[kAcc] : '').trim(),
+        amount: cleanNum(r[kAmt]),
+        ifsc: String(r[kIfsc] || '').trim().toUpperCase(),
+        phone: String(kPhone ? r[kPhone] : '').trim(),
+        loanId: String(r[kRemarks] || '').trim().toUpperCase(),
+        sourceSheet: fileName
+      })).filter(r => r.loanId || r.amount > 0);
+
+      document.getElementById('upload-status').textContent = `✓ ${fileName} (${uploadRows.length} rows)`;
+      document.getElementById('input-filename').value = deriveOutputFilename(fileName);
+      document.getElementById('btn-clear-files').classList.remove('hidden');
+      updateLivePreviews();
+      showToast(`Loaded ${uploadRows.length} upload sheet rows.`, 'success');
+    }
+
+    function parseDescription(desc) {
+      const text = String(desc || '').trim();
+      const result = { utr: '', ifsc: '', name: '', batchNo: '', sequence: null, bulkRef: '', ubliFragment: '', isYesb: false };
+
+      // Extract 18-digit bulk payment reference
+      const refMatch = text.match(/BULKPAYMENT\s*[-]?\s*NEFT\s*[-]?\s*(\d{18})/i) || text.match(/(\d{18})/);
+      if (refMatch) {
+        result.bulkRef = refMatch[1];
+        result.batchNo = refMatch[1].slice(0, 12);
+        result.sequence = parseInt(refMatch[1].slice(12), 10);
+      }
+
+      // Extract any UBLI fragment
+      const ubliMatch = text.match(/UBLI[A-Z0-9]{4,14}/i);
+      if (ubliMatch) result.ubliFragment = ubliMatch[0].toUpperCase();
+
+      // Standard NEFT O/W parsing
+      if (/NEFT\s*O\/W-/i.test(text)) {
+        const after = text.split(/NEFT\s*O\/W-/i)[1] || '';
+        const parts = after.split('-').map(p => p.trim());
+        result.utr = String(parts[0] || '');
+        result.ifsc = String(parts[1] || '').toUpperCase();
+        result.name = String(parts[2] || '').trim();
+      } else {
+        // Yes Bank internal (YESB...) special case: no NEFT O/W- UTR
+        const yesbMatch = text.match(/YESB[A-Z0-9]{7}/i);
+        if (yesbMatch) {
+          result.isYesb = true;
+          result.ifsc = yesbMatch[0].toUpperCase();
+          result.utr = result.bulkRef || '';
+        }
+      }
+      return result;
+    }
+
+    function parseStatementCSV(text, fileName) {
+      const wb = XLSX.read(text, { type: 'string' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+
+      statementMeta = { opening: null, closing: null };
+      const parsed = [];
+      let headerIdx = -1;
+
+      for (let i = 0; i < raw.length; i++) {
+        const row = raw[i];
+        const joined = row.join(' ').toLowerCase();
+        if (joined.includes('opening balance') && statementMeta.opening === null) {
+          const nums = row.map(cleanNum).filter(n => n > 0);
+          if (nums.length) statementMeta.opening = nums[nums.length - 1];
+        }
+        if (joined.includes('closing balance') && statementMeta.closing === null) {
+          const nums = row.map(cleanNum).filter(n => n > 0);
+          if (nums.length) statementMeta.closing = nums[nums.length - 1];
+        }
+        if (headerIdx === -1 && joined.includes('transaction date') && joined.includes('description')) {
+          headerIdx = i;
+          continue;
+        }
+        const isoDate = parseDateToISO(row[0]);
+        if (isoDate && row.length >= 3) {
+          let descIdx = 2, withdrawIdx = 3;
+          if (headerIdx !== -1) {
+            const h = raw[headerIdx].map(c => String(c).trim().toLowerCase());
+            const di = h.findIndex(c => c.includes('description'));
+            const wi = h.findIndex(c => c.includes('withdrawal') || c.includes('debit'));
+            if (di !== -1) descIdx = di;
+            if (wi !== -1) withdrawIdx = wi;
+          }
+          const desc = String(row[descIdx] || row[2] || '').trim();
+          const amount = cleanNum(row[withdrawIdx] !== undefined ? row[withdrawIdx] : row[3]);
+          if (amount > 0 && desc) {
+            const p = parseDescription(desc);
+            parsed.push({
+              stmtOrder: parsed.length + 1,
+              txDate: isoDate,
+              description: desc,
+              amount,
+              ...p
+            });
+          }
+        }
+      }
+
+      if (!parsed.length) throw new Error('No valid debit transaction rows found in CSV.');
+      statementRows = parsed;
+      document.getElementById('statement-status').textContent = `✓ ${fileName} (${statementRows.length} debits)`;
+      document.getElementById('btn-clear-files').classList.remove('hidden');
+      showToast(`Parsed ${statementRows.length} Yes Bank statement rows.`, 'success');
+    }
+
+    // ============================================================
+    // 7-CHECK RECONCILIATION ENGINE
+    // ============================================================
+    function runReconciliation() {
+      if (!uploadRows.length || !statementRows.length) {
+        showToast('Please upload both the Upload Sheet and Yes Bank Statement CSV first.', 'warning');
+        return;
+      }
+
+      const history = loadHistory();
+      const histLoanIds = new Set(history.map(h => h.loanId));
+      const histAccs = new Set(history.map(h => normStr(h.accNo)));
+      const histPhones = new Map(history.map(h => [normStr(h.phone), normStr(h.accNo)]));
+      const histUtrs = new Set(history.map(h => h.utr));
+
+      // Check 1: Batch summary
+      const batches = [...new Set(statementRows.map(r => r.batchNo).filter(Boolean))];
+      batchNumberSummary = batches.length ? batches.join(', ') : 'N/A';
+
+      // Build lookup maps on upload sheet
+      const bySrNo = new Map();
+      const srNoCounts = new Map();
+      uploadRows.forEach(u => {
+        srNoCounts.set(u.srNo, (srNoCounts.get(u.srNo) || 0) + 1);
+        if (!bySrNo.has(u.srNo)) bySrNo.set(u.srNo, u);
+      });
+      const byIndKey = new Map();
+      uploadRows.forEach(u => {
+        const key = `${u.ifsc}|${u.amount.toFixed(2)}|${normStr(u.name).slice(0, 6)}`;
+        byIndKey.set(key, u.loanId);
+      });
+
+      const usedLoanIds = new Set();
+      const seenBatchLoan = new Set();
+      const seenBatchAcc = new Set();
+      const seenBatchUtr = new Set();
+      const ts = getCurrentTimestamp();
+
+      reconciled = statementRows.map((b, idx) => {
+        const doubts = [];
+
+        // Check 2: Primary match (Sequence = Sr No, fallback to row position)
+        let match = null;
+        if (b.sequence && bySrNo.has(b.sequence) && srNoCounts.get(b.sequence) === 1) {
+          match = bySrNo.get(b.sequence);
+        } else if (uploadRows[idx]) {
+          match = uploadRows[idx];
+          if (b.sequence && match.srNo !== b.sequence) {
+            doubts.push(`Seq ${b.sequence} != Sr No ${match.srNo} (row fallback)`);
+          }
+        }
+
+        if (!match) {
+          doubts.push('No matching upload sheet row');
+        } else {
+          if (b.ifsc && match.ifsc && b.ifsc !== match.ifsc) doubts.push(`IFSC mismatch (${b.ifsc} vs ${match.ifsc})`);
+          if (Math.abs(b.amount - match.amount) > 0.01) doubts.push(`Amount mismatch (${b.amount} vs ${match.amount})`);
+          const bName6 = normStr(b.name).slice(0, 6);
+          const uName6 = normStr(match.name).slice(0, 6);
+          if (bName6 && uName6 && bName6 !== uName6) doubts.push(`Name mismatch (${b.name} vs ${match.name})`);
+          if (b.ubliFragment && !match.loanId.includes(b.ubliFragment)) {
+            doubts.push(`UBLI fragment (${b.ubliFragment}) != Loan ID (${match.loanId})`);
+          }
+
+          // Check 3: Independent cross-check (IFSC + Amount + first 6 letters of Name)
+          const indKey = `${b.ifsc || match.ifsc}|${b.amount.toFixed(2)}|${bName6 || uName6}`;
+          const indLoan = byIndKey.get(indKey);
+          if (indLoan && indLoan !== match.loanId) {
+            doubts.push(`Independent check resolved to ${indLoan}`);
+          }
+
+          // Check 5: Intra-batch uniqueness
+          if (seenBatchLoan.has(match.loanId)) doubts.push('Duplicate Loan ID in batch');
+          if (match.accNo && seenBatchAcc.has(normStr(match.accNo))) doubts.push('Duplicate Acc No in batch');
+          seenBatchLoan.add(match.loanId);
+          if (match.accNo) seenBatchAcc.add(normStr(match.accNo));
+          usedLoanIds.add(match.loanId);
+
+          // Check 6: History checks
+          if (histLoanIds.has(match.loanId)) doubts.push('Loan ID paid before (possible double payment)');
+          if (match.accNo && histAccs.has(normStr(match.accNo))) doubts.push('Repeat Acc No in history');
+          const pNorm = normStr(match.phone);
+          if (pNorm && histPhones.has(pNorm) && histPhones.get(pNorm) !== normStr(match.accNo)) {
+            doubts.push('Repeat Phone with new Acc No');
+          }
+        }
+
+        if (b.utr && seenBatchUtr.has(b.utr)) doubts.push('Duplicate UTR in batch');
+        if (b.utr && histUtrs.has(b.utr)) doubts.push('UTR used before in history');
+        if (b.utr) seenBatchUtr.add(b.utr);
+
+        return {
+          id: idx + 1,
+          stmtOrder: b.stmtOrder,
+          txDate: b.txDate,
+          disbursedDate: ts,
+          batchNo: b.batchNo,
+          sequence: b.sequence,
+          utr: String(b.utr || ''),
+          loanId: match ? match.loanId : '',
+          name: match ? match.name : b.name,
+          accNo: match ? match.accNo : '',
+          phone: match ? match.phone : '',
+          ifsc: match ? match.ifsc : b.ifsc,
+          amount: b.amount,
+          sourceSheet: match ? match.sourceSheet : uploadFileName,
+          status: doubts.length ? 'Review' : 'Sure',
+          doubt: doubts.join('; '),
+          isYesb: b.isYesb
+        };
+      });
+
+      // Unpaid rows: in upload sheet, not in statement
+      notInStatement = uploadRows.filter(u => !usedLoanIds.has(u.loanId));
+
+      // Check 4: Totals & sequence integrity
+      bankTotal = statementRows.reduce((s, r) => s + r.amount, 0);
+      sheetTotal = uploadRows.reduce((s, r) => s + r.amount, 0);
+      const seqs = statementRows.map(r => r.sequence).filter(Boolean).sort((a, b) => a - b);
+      const gaps = [];
+      for (let i = 1; i <= statementRows.length; i++) {
+        if (seqs.length && !seqs.includes(i)) gaps.push(i);
+      }
+
+      const variance = bankTotal - sheetTotal;
+      const banner = document.getElementById('integrity-banner');
+      const integrityMsgs = [];
+      if (Math.abs(variance) < 0.01 && statementRows.length === uploadRows.length && !gaps.length) {
+        banner.className = 'bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl px-4 py-3 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-2';
+        integrityMsgs.push(`All ${statementRows.length} rows match totals (${formatINR(bankTotal)}) with sequence 1..${statementRows.length} intact.`);
+      } else {
+        banner.className = 'bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl px-4 py-3 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-2';
+        integrityMsgs.push(`Sheet: ${uploadRows.length} rows (${formatINR(sheetTotal)}) vs Bank: ${statementRows.length} rows (${formatINR(bankTotal)}).`);
+        if (gaps.length) integrityMsgs.push(`Sequence gap(s): ${gaps.slice(0, 8).join(', ')}.`);
+      }
+      if (statementMeta.opening !== null && statementMeta.closing !== null) {
+        const diff = statementMeta.opening - statementMeta.closing;
+        integrityMsgs.push(`Balance delta: ${formatINR(diff)}.`);
+      }
+
+      document.getElementById('integrity-text').textContent = integrityMsgs.join(' ');
+      document.getElementById('batch-badge').textContent = `Batch: ${batchNumberSummary}`;
+
+      document.getElementById('results-section').classList.remove('hidden');
+      activeTab = reconciled.some(r => r.status === 'Review') ? 'audit' : 'bulk';
+      updateKPIs();
+      renderTable();
+      showToast('Reconciliation complete!', 'success');
+    }
+
+    // ============================================================
+    // UI RENDERING
+    // ============================================================
+    function updateKPIs() {
+      const sure = reconciled.filter(r => r.status === 'Sure');
+      const review = reconciled.filter(r => r.status === 'Review');
+      const variance = bankTotal - sheetTotal;
+
+      document.getElementById('kpi-sure').textContent = sure.length;
+      document.getElementById('kpi-review').textContent = review.length;
+      document.getElementById('kpi-unpaid').textContent = notInStatement.length;
+      document.getElementById('kpi-amount').textContent = formatINR(bankTotal);
+      const varEl = document.getElementById('kpi-variance');
+      varEl.textContent = formatINR(Math.abs(variance));
+      varEl.className = Math.abs(variance) < 0.01
+        ? 'text-xl sm:text-2xl font-extrabold text-emerald-600 mt-1'
+        : 'text-xl sm:text-2xl font-extrabold text-rose-600 mt-1';
+
+      document.getElementById('tab-count-bulk').textContent = sure.length;
+      document.getElementById('tab-count-audit').textContent = reconciled.length;
+      document.getElementById('tab-count-unpaid').textContent = notInStatement.length;
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        if (btn.dataset.tab === activeTab) {
+          btn.className = 'tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-indigo-600 text-indigo-600 whitespace-nowrap';
+        } else {
+          btn.className = 'tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap';
+        }
+      });
+    }
+
+    function renderTable() {
+      const head = document.getElementById('table-head');
+      const body = document.getElementById('table-body');
+      const empty = document.getElementById('table-empty');
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+      const ts = getCurrentTimestamp();
+
+      body.innerHTML = '';
+
+      if (activeTab === 'bulk') {
+        head.innerHTML = `
+          <tr>
+            <th class="px-4 py-3">S.No</th>
+            <th class="px-4 py-3">Loan Id</th>
+            <th class="px-4 py-3">UTR</th>
+            <th class="px-4 py-3">Disbursed Date</th>
+          </tr>`;
+        const rows = reconciled.filter(r => r.status === 'Sure').filter(r =>
+          !q || `${r.loanId} ${r.utr} ${r.name}`.toLowerCase().includes(q)
+        );
+        empty.classList.toggle('hidden', rows.length > 0);
+        rows.forEach((r, idx) => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50';
+          tr.innerHTML = `
+            <td class="px-4 py-2.5 font-semibold text-slate-600">${idx + 1}</td>
+            <td class="px-4 py-2.5 font-mono font-bold text-slate-900">${r.loanId}</td>
+            <td class="px-4 py-2.5 font-mono text-indigo-700">${r.utr}</td>
+            <td class="px-4 py-2.5 font-mono text-slate-600">${ts}</td>`;
+          body.appendChild(tr);
+        });
+      } else if (activeTab === 'audit') {
+        head.innerHTML = `
+          <tr>
+            <th class="px-4 py-3">S.No</th>
+            <th class="px-4 py-3">Loan ID</th>
+            <th class="px-4 py-3">Customer Name</th>
+            <th class="px-4 py-3">UTR</th>
+            <th class="px-4 py-3">Amount</th>
+            <th class="px-4 py-3">Status</th>
+            <th class="px-4 py-3">Doubt / Check</th>
+            <th class="px-4 py-3 text-right">Human Decision</th>
+          </tr>`;
+        const rows = reconciled.filter(r =>
+          !q || `${r.loanId} ${r.utr} ${r.name} ${r.status} ${r.doubt}`.toLowerCase().includes(q)
+        );
+        empty.classList.toggle('hidden', rows.length > 0);
+        rows.forEach(r => {
+          const tr = document.createElement('tr');
+          tr.className = r.status === 'Review' ? 'bg-amber-50/70' : r.status === 'Excluded' ? 'bg-rose-50/40 text-slate-400' : 'hover:bg-slate-50';
+          const badge = r.status === 'Sure'
+            ? '<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">Sure</span>'
+            : r.status === 'Review'
+              ? '<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-200 text-amber-900">Review</span>'
+              : '<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800">Excluded</span>';
+          tr.innerHTML = `
+            <td class="px-4 py-2.5 font-semibold">${r.stmtOrder}</td>
+            <td class="px-4 py-2.5 font-mono font-bold">${r.loanId || '—'}</td>
+            <td class="px-4 py-2.5">${r.name || '—'}</td>
+            <td class="px-4 py-2.5 font-mono text-xs">${r.utr || '—'}</td>
+            <td class="px-4 py-2.5 font-semibold">${formatINR(r.amount)}</td>
+            <td class="px-4 py-2.5">${badge}</td>
+            <td class="px-4 py-2.5 text-xs ${r.doubt ? 'text-amber-900 font-medium' : 'text-slate-400'}">${r.doubt || 'All checks passed'}</td>
+            <td class="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
+              <button data-action="sure" data-id="${r.id}" class="decision-btn px-2 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">Include</button>
+              <button data-action="exclude" data-id="${r.id}" class="decision-btn px-2 py-1 rounded-lg text-xs font-bold bg-rose-100 hover:bg-rose-200 text-rose-800">Exclude</button>
+            </td>`;
+          body.appendChild(tr);
+        });
+      } else {
+        head.innerHTML = `
+          <tr>
+            <th class="px-4 py-3">Sr No</th>
+            <th class="px-4 py-3">Loan ID</th>
+            <th class="px-4 py-3">Customer Name</th>
+            <th class="px-4 py-3">IFSC</th>
+            <th class="px-4 py-3">Amount</th>
+            <th class="px-4 py-3">Source Sheet</th>
+          </tr>`;
+        const rows = notInStatement.filter(r =>
+          !q || `${r.loanId} ${r.name} ${r.ifsc}`.toLowerCase().includes(q)
+        );
+        empty.classList.toggle('hidden', rows.length > 0);
+        rows.forEach(r => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50';
+          tr.innerHTML = `
+            <td class="px-4 py-2.5 font-semibold">${r.srNo}</td>
+            <td class="px-4 py-2.5 font-mono font-bold text-slate-900">${r.loanId}</td>
+            <td class="px-4 py-2.5">${r.name}</td>
+            <td class="px-4 py-2.5 font-mono">${r.ifsc}</td>
+            <td class="px-4 py-2.5 font-semibold">${formatINR(r.amount)}</td>
+            <td class="px-4 py-2.5 text-xs text-slate-500">${r.sourceSheet}</td>`;
+          body.appendChild(tr);
+        });
+      }
+    }
+
+    // ============================================================
+    // EXPORTS (STRICT TEXT '@' FORMATTING IN EXCEL)
+    // ============================================================
+    function setTextCell(ws, r, c, value) {
+      const addr = XLSX.utils.encode_cell({ r, c });
+      ws[addr] = { t: 's', v: String(value || ''), z: '@' };
+    }
+
+    function downloadBulkExcel() {
+      const sureRows = reconciled.filter(r => r.status === 'Sure');
+      if (!sureRows.length) {
+        showToast('No confirmed (Sure) rows to export.', 'warning');
+        return;
+      }
+      const ts = getCurrentTimestamp();
+      const ws = {};
+      const headers = ['S.No', 'Loan Id', 'UTR', 'Disbursed Date'];
+      headers.forEach((h, c) => setTextCell(ws, 0, c, h));
+
+      sureRows.forEach((r, idx) => {
+        const rowNum = idx + 1;
+        ws[XLSX.utils.encode_cell({ r: rowNum, c: 0 })] = { t: 'n', v: idx + 1 };
+        setTextCell(ws, rowNum, 1, r.loanId);
+        setTextCell(ws, rowNum, 2, r.utr);
+        setTextCell(ws, rowNum, 3, ts);
+      });
+
+      ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: sureRows.length, c: 3 } });
+      ws['!cols'] = [{ wch: 8 }, { wch: 20 }, { wch: 24 }, { wch: 24 }];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Bulk Disbursal');
+
+      let fileName = document.getElementById('input-filename').value.trim() || deriveOutputFilename(uploadFileName);
+      if (!fileName.toLowerCase().endsWith('.xlsx')) fileName += '.xlsx';
+
+      XLSX.writeFile(wb, fileName);
+      appendSureLoansToHistory();
+      showToast(`Downloaded ${fileName} (${sureRows.length} rows)!`, 'success');
+    }
+
+    function downloadMappingExcel() {
+      const ts = getCurrentTimestamp();
+      const wb = XLSX.utils.book_new();
+
+      const mapData = reconciled.map(r => ({
+        'Disbursed Date': ts,
+        'S No': r.stmtOrder,
+        'UTR': String(r.utr || ''),
+        'Loan ID': String(r.loanId || ''),
+        'Customer Name': r.name,
+        'Amount': r.amount,
+        'Verification': r.status,
+        'Doubt': r.doubt,
+        'Source Sheet': r.sourceSheet
+      }));
+      const wsMap = XLSX.utils.json_to_sheet(mapData);
+      reconciled.forEach((r, i) => {
+        setTextCell(wsMap, i + 1, 2, r.utr);
+        setTextCell(wsMap, i + 1, 3, r.loanId);
+      });
+      XLSX.utils.book_append_sheet(wb, wsMap, 'UTR Mapping');
+
+      const summaryData = [
+        { Metric: 'Batch Number(s)', Value: batchNumberSummary },
+        { Metric: 'Upload Sheet Rows', Value: uploadRows.length },
+        { Metric: 'Bank Statement Rows', Value: statementRows.length },
+        { Metric: 'Sure (Included)', Value: reconciled.filter(r => r.status === 'Sure').length },
+        { Metric: 'Review', Value: reconciled.filter(r => r.status === 'Review').length },
+        { Metric: 'Excluded', Value: reconciled.filter(r => r.status === 'Excluded').length },
+        { Metric: 'Not in Statement', Value: notInStatement.length },
+        { Metric: 'Total Amount', Value: bankTotal },
+        { Metric: 'Variance', Value: bankTotal - sheetTotal }
+      ];
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryData), 'Summary');
+
+      const unpaidData = notInStatement.map(u => ({
+        'Sr No': u.srNo,
+        'Loan ID': u.loanId,
+        'Name': u.name,
+        'Acc No': u.accNo,
+        'IFSC': u.ifsc,
+        'Amount': u.amount,
+        'Source Sheet': u.sourceSheet
+      }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(unpaidData), 'Not in Statement');
+
+      const outName = (document.getElementById('input-filename').value.trim() || deriveOutputFilename(uploadFileName))
+        .replace(/^Bulk Disbursement/i, 'UTR Mapping');
+      XLSX.writeFile(wb, outName.endsWith('.xlsx') ? outName : outName + '.xlsx');
+      showToast('UTR Mapping workbook downloaded!', 'success');
+    }
+
+    function downloadLoanIdsJSON() {
+      const ids = reconciled.filter(r => r.status === 'Sure').map(r => r.loanId);
+      const blob = new Blob([JSON.stringify({ loanIds: ids }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `loanIds_${ids.length}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      showToast(`Downloaded loanIds_${ids.length}.json`, 'success');
+    }
+
+    // ============================================================
+    // SAMPLE DEMO LOADER
+    // ============================================================
+    function loadSampleDemo() {
+      uploadFileName = 'UB26121916002100.xlsx';
+      uploadRows = [
+        { rowIndex: 1, srNo: 1, name: 'ROHAN RAMU JADHAV', accNo: '123400010001', amount: 12000, ifsc: 'BARB0SAHPUN', phone: '9876543210', loanId: 'UBLI4850219669', sourceSheet: uploadFileName },
+        { rowIndex: 2, srNo: 2, name: 'ANITA DEVI SHARMA', accNo: '987600020002', amount: 15500, ifsc: 'YESB0000123', phone: '9876543211', loanId: 'UBLI6274095743', sourceSheet: uploadFileName },
+        { rowIndex: 3, srNo: 3, name: 'VIKRAM KUMAR SINGH', accNo: '555500030003', amount: 10000, ifsc: 'SBIN0001234', phone: '9876543212', loanId: 'UBLI4674985357', sourceSheet: uploadFileName }
+      ];
+      statementRows = [
+        {
+          stmtOrder: 1, txDate: getTodayIST(), amount: 12000,
+          description: 'NEFT O/W-YESMS6353003F713-BARB0SAHPUN-ROHAN RAMU JADHAV-BULKPAYMENT - NEFT - 413424171912000001',
+          ...parseDescription('NEFT O/W-YESMS6353003F713-BARB0SAHPUN-ROHAN RAMU JADHAV-BULKPAYMENT - NEFT - 413424171912000001')
+        },
+        {
+          stmtOrder: 2, txDate: getTodayIST(), amount: 15500,
+          description: 'YESB0000123-ANITA DEVI SHARMA-BULKPAYMENT - NEFT - 413424171912000002',
+          ...parseDescription('YESB0000123-ANITA DEVI SHARMA-BULKPAYMENT - NEFT - 413424171912000002')
+        }
+      ];
+      document.getElementById('upload-status').textContent = `✓ ${uploadFileName} (3 demo rows)`;
+      document.getElementById('statement-status').textContent = `✓ yes_bank_demo.csv (2 debits + 1 unpaid)`;
+      document.getElementById('input-filename').value = deriveOutputFilename(uploadFileName);
+      document.getElementById('btn-clear-files').classList.remove('hidden');
+      updateLivePreviews();
+      runReconciliation();
+    }
+
+    // ============================================================
+    // EVENT LISTENERS
+    // ============================================================
+    window.onload = function () {
+      document.getElementById('input-disb-date').value = getTodayIST();
+      document.getElementById('input-disb-time').value = getNowTimeIST();
+      document.getElementById('history-count').textContent = loadHistory().length;
+      updateLivePreviews();
+
+      document.getElementById('input-disb-date').addEventListener('change', () => {
+        if (!uploadFileName) document.getElementById('input-filename').value = deriveOutputFilename('');
+        updateLivePreviews();
+        if (reconciled.length) renderTable();
+      });
+      document.getElementById('input-disb-time').addEventListener('input', () => {
+        updateLivePreviews();
+        if (reconciled.length) renderTable();
+      });
+      document.getElementById('input-filename').addEventListener('input', updateLivePreviews);
+
+      // Guide toggle
+      document.getElementById('btn-toggle-guide').addEventListener('click', () => {
+        document.getElementById('guide-panel').classList.toggle('hidden');
+      });
+      document.getElementById('btn-close-guide').addEventListener('click', () => {
+        document.getElementById('guide-panel').classList.add('hidden');
+      });
+
+      // Dropzone wiring
+      const bindDrop = (zoneId, inputId, handler) => {
+        const zone = document.getElementById(zoneId);
+        const inp = document.getElementById(inputId);
+        zone.addEventListener('click', () => inp.click());
+        zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drop-zone-active'); });
+        zone.addEventListener('dragleave', () => zone.classList.remove('drop-zone-active'));
+        zone.addEventListener('drop', e => {
+          e.preventDefault();
+          zone.classList.remove('drop-zone-active');
+          if (e.dataTransfer.files[0]) handler(e.dataTransfer.files[0]);
+        });
+        inp.addEventListener('change', e => {
+          if (e.target.files[0]) handler(e.target.files[0]);
+        });
+      };
+
+      bindDrop('drop-upload', 'input-upload', async file => {
+        try {
+          const buf = await file.arrayBuffer();
+          parseUploadSheetWorkbook(buf, file.name);
+        } catch (err) {
+          showToast(err.message || 'Could not read upload sheet.', 'error');
+        }
+      });
+
+      bindDrop('drop-statement', 'input-statement', async file => {
+        try {
+          const text = await file.text();
+          parseStatementCSV(text, file.name);
+        } catch (err) {
+          showToast(err.message || 'Could not read Yes Bank CSV.', 'error');
+        }
+      });
+
+      document.getElementById('btn-run').addEventListener('click', runReconciliation);
+      document.getElementById('btn-load-demo').addEventListener('click', loadSampleDemo);
+      document.getElementById('btn-clear-files').addEventListener('click', () => {
+        uploadRows = []; statementRows = []; reconciled = []; notInStatement = []; uploadFileName = '';
+        document.getElementById('upload-status').textContent = 'Tap or drop file here';
+        document.getElementById('statement-status').textContent = 'Tap or drop file here';
+        document.getElementById('input-upload').value = '';
+        document.getElementById('input-statement').value = '';
+        document.getElementById('input-filename').value = '';
+        document.getElementById('results-section').classList.add('hidden');
+        document.getElementById('btn-clear-files').classList.add('hidden');
+        updateLivePreviews();
+      });
+
+      // History controls
+      document.getElementById('btn-export-history').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(loadHistory(), null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `udhaar_box_history_${getTodayIST()}.json`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+      document.getElementById('btn-clear-history').addEventListener('click', () => {
+        saveHistory([]);
+        showToast('Browser history cleared.', 'info');
+      });
+      document.getElementById('input-history').addEventListener('change', async e => {
+        const f = e.target.files[0];
+        if (!f) return;
+        try {
+          const txt = await f.text();
+          let imported = [];
+          if (f.name.endsWith('.json')) {
+            imported = JSON.parse(txt);
+          } else {
+            const wb = XLSX.read(txt, { type: 'string' });
+            imported = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+          }
+          if (!Array.isArray(imported)) throw new Error('Invalid history format.');
+          saveHistory(imported);
+          showToast(`Imported ${imported.length} history records.`, 'success');
+        } catch (err) {
+          showToast(err.message || 'Failed to import history.', 'error');
+        }
+      });
+
+      // Tabs, search, and human review buttons
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeTab = btn.dataset.tab;
+          updateKPIs();
+          renderTable();
+        });
+      });
+      document.getElementById('search-input').addEventListener('input', renderTable);
+      document.getElementById('table-body').addEventListener('click', e => {
+        const btn = e.target.closest('.decision-btn');
+        if (!btn) return;
+        const id = parseInt(btn.dataset.id, 10);
+        const action = btn.dataset.action;
+        const row = reconciled.find(r => r.id === id);
+        if (!row) return;
+        row.status = action === 'sure' ? 'Sure' : 'Excluded';
+        updateKPIs();
+        renderTable();
+      });
+
+      // Downloads & More Exports dropdown
+      document.getElementById('btn-download-bulk').addEventListener('click', downloadBulkExcel);
+      document.getElementById('btn-download-mapping').addEventListener('click', downloadMappingExcel);
+      document.getElementById('btn-download-json').addEventListener('click', downloadLoanIdsJSON);
+      document.getElementById('btn-more-exports').addEventListener('click', () => {
+        document.getElementById('more-exports-menu').classList.toggle('hidden');
+      });
+      document.addEventListener('click', e => {
+        if (!e.target.closest('#btn-more-exports') && !e.target.closest('#more-exports-menu')) {
+          document.getElementById('more-exports-menu').classList.add('hidden');
+        }
+      });
+    };
+  </script>
+</body>
+</html>
