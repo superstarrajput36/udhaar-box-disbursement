@@ -183,7 +183,7 @@
       <div class="space-y-1.5">
         <label class="text-[11px] font-bold uppercase tracking-wider text-gold-200">2. Yes Bank Statement (.csv)</label>
         <div id="drop-statement" class="border border-dashed gold-border rounded-xl bg-obsidian-800/70 hover:bg-obsidian-800 px-3.5 py-3 cursor-pointer transition flex items-center gap-3">
-          <input id="input-statement" type="file" accept=".csv,.txt" class="hidden" />
+          <input id="input-statement" type="file" accept=".csv,.txt,.xlsx,.xls" class="hidden" />
           <div class="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-400 shrink-0">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
           </div>
@@ -421,8 +421,94 @@
 
     function cleanNum(v) {
       if (typeof v === 'number') return v;
-      const n = parseFloat(String(v || '').replace(/,/g, '').replace(/₹/g, '').trim());
+      const n = parseFloat(
+        String(v || '')
+          .replace(/INR/gi, '')
+          .replace(/₹/g, '')
+          .replace(/,/g, '')
+          .replace(/\s+/g, '')
+          .trim()
+      );
       return isNaN(n) ? 0 : n;
+    }
+
+    function parseDateISO(v) {
+      const s = String(v || '').replace(/^\uFEFF/, '').trim();
+      if (!s) return null;
+
+      // YYYY-MM-DD or YYYY/MM/DD
+      const isoMatch = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+      if (isoMatch) {
+        return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+      }
+
+      // DD-MMM-YYYY or DD MMM YYYY (e.g., 19-Dec-2026)
+      const mmmMatch = s.match(/^(\d{1,2})[\-\s]([A-Za-z]{3})[\-\s](\d{4})$/);
+      if (mmmMatch) {
+        const months = { jan:'01', feb:'02', mar:'03', apr:'04', may:'05', jun:'06', jul:'07', aug:'08', sep:'09', oct:'10', nov:'11', dec:'12' };
+        const mm = months[mmmMatch[2].toLowerCase()];
+        if (mm) return `${mmmMatch[3]}-${mm}-${mmmMatch[1].padStart(2, '0')}`;
+      }
+
+      // MM/DD/YYYY, M/D/YYYY, DD/MM/YYYY, DD-MM-YYYY
+      const dmyMatch = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (dmyMatch) {
+        const p1 = parseInt(dmyMatch[1], 10);
+        const p2 = parseInt(dmyMatch[2], 10);
+        const yyyy = dmyMatch[3];
+        // If first part > 12, it must be DD/MM/YYYY; if second part > 12, it must be MM/DD/YYYY; otherwise default to Yes Bank MM/DD/YYYY
+        let mm = p1, dd = p2;
+        if (p1 > 12 && p2 <= 12) {
+          dd = p1; mm = p2;
+        }
+        if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
+          return `${yyyy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+        }
+      }
+      return null;
+    }
+
+    // RFC-4180 CSV parser: handles UTF-8 BOM, quoted fields, commas inside quotes, escaped quotes ("")
+    function parseCSV(rawText) {
+      const text = String(rawText || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      const rows = [];
+      let row = [];
+      let field = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            field += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            field += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            row.push(field.trim());
+            field = '';
+          } else if (ch === '\n') {
+            row.push(field.trim());
+            if (row.some(cell => cell !== '')) rows.push(row);
+            row = [];
+            field = '';
+          } else {
+            field += ch;
+          }
+        }
+      }
+      if (field !== '' || row.length > 0) {
+        row.push(field.trim());
+        if (row.some(cell => cell !== '')) rows.push(row);
+      }
+      return rows;
     }
 
     function parseDateISO(v) {
@@ -475,7 +561,8 @@
         const buf = await file.arrayBuffer();
         const wb = XLSX.read(buf, { type: 'array' });
         const ws = wb.Sheets[wb.SheetNames[0]];
-        const raw = XLSX.utils.sheet_to_json(ws, { defval: '' });
+        // Use raw: false so Acc No, Phone No, Remarks (Loan ID), IFSC, Sr No stay as formatted text without scientific notation
+        const raw = XLSX.utils.sheet_to_json(ws, { defval: '', raw: false });
         if (!raw.length) continue;
 
         const findCol = (obj, list) => {
@@ -566,43 +653,62 @@
     }
 
     async function handleStatementFile(file) {
-      const text = await file.text();
-      const wb = XLSX.read(text, { type: 'string' });
-      const ws = wb.Sheets[wb.SheetNames[0]];
-      const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      const ext = (file.name.split('.').pop() || '').toLowerCase();
+      let raw = [];
+
+      if (ext === 'xlsx' || ext === 'xls') {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        // raw: false preserves formatted date strings instead of Excel serial numbers
+        raw = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+      } else {
+        // Always read .csv / .txt as raw UTF-8 text so dates like 12/19/2026 are never mangled
+        const text = await file.text();
+        raw = parseCSV(text);
+      }
 
       statementMeta = { opening: null, closing: null };
       const parsed = [];
       let headerIdx = -1;
+      let dateIdx = 0;
+      let descIdx = 2;
+      let withdrawIdx = 4;
 
       for (let i = 0; i < raw.length; i++) {
-        const row = raw[i];
+        const row = raw[i].map(c => String(c || '').replace(/^\uFEFF/, '').trim());
         const joined = row.join(' ').toLowerCase();
-        if (joined.includes('opening balance') && statementMeta.opening === null) {
-          const nums = row.map(cleanNum).filter(n => n > 0);
-          if (nums.length) statementMeta.opening = nums[nums.length - 1];
+
+        // Capture opening/closing balance if present in top bank metadata block
+        if (headerIdx === -1) {
+          if (joined.includes('opening balance') && statementMeta.opening === null) {
+            const nums = row.map(cleanNum).filter(n => n > 0);
+            if (nums.length) statementMeta.opening = nums[nums.length - 1];
+          }
+          if (joined.includes('closing balance') && statementMeta.closing === null) {
+            const nums = row.map(cleanNum).filter(n => n > 0);
+            if (nums.length) statementMeta.closing = nums[nums.length - 1];
+          }
         }
-        if (joined.includes('closing balance') && statementMeta.closing === null) {
-          const nums = row.map(cleanNum).filter(n => n > 0);
-          if (nums.length) statementMeta.closing = nums[nums.length - 1];
-        }
-        if (headerIdx === -1 && joined.includes('transaction date') && joined.includes('description')) {
+
+        // Dynamically locate header row
+        const lowerCols = row.map(c => c.toLowerCase());
+        const foundDate = lowerCols.findIndex(c => c.includes('transaction date') || c === 'date' || c.includes('txn date'));
+        const foundDesc = lowerCols.findIndex(c => c.includes('description') || c.includes('narration') || c.includes('particulars'));
+        const foundWithdraw = lowerCols.findIndex(c => c.includes('withdrawal') || c.includes('debit'));
+
+        if (headerIdx === -1 && foundDate !== -1 && foundDesc !== -1 && foundWithdraw !== -1) {
           headerIdx = i;
+          dateIdx = foundDate;
+          descIdx = foundDesc;
+          withdrawIdx = foundWithdraw;
           continue;
         }
 
-        const iso = parseDateISO(row[0]);
+        const iso = parseDateISO(row[dateIdx]);
         if (iso && row.length >= 3) {
-          let descIdx = 2, withdrawIdx = 3;
-          if (headerIdx !== -1) {
-            const h = raw[headerIdx].map(c => String(c).trim().toLowerCase());
-            const di = h.findIndex(c => c.includes('description'));
-            const wi = h.findIndex(c => c.includes('withdrawal') || c.includes('debit'));
-            if (di !== -1) descIdx = di;
-            if (wi !== -1) withdrawIdx = wi;
-          }
-          const desc = String(row[descIdx] || row[2] || '').trim();
-          const amount = cleanNum(row[withdrawIdx] !== undefined ? row[withdrawIdx] : row[3]);
+          const desc = String(row[descIdx] || '').trim();
+          const amount = cleanNum(row[withdrawIdx]);
           if (amount > 0 && desc) {
             parsed.push({
               stmtOrder: parsed.length + 1,
